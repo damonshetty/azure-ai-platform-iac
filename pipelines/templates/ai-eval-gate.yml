@@ -1,0 +1,18 @@
+# Reusable template: AI evaluation gate.
+# Runs the golden-set evaluation (retrieval, groundedness, refusal) and fails the stage if any
+# metric is below its threshold, which stops the release before deployment.
+
+steps:
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: '3.12'
+
+  - script: pip install -r app/requirements-dev.txt
+    displayName: Install dependencies
+
+  - script: python evals/run_eval.py --out $(Build.ArtifactStagingDirectory)/eval-results.json
+    displayName: Run eval gate
+
+  - publish: $(Build.ArtifactStagingDirectory)/eval-results.json
+    artifact: eval-results
+    condition: succeededOrFailed()

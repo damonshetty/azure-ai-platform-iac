@@ -1,0 +1,58 @@
+# Scheduled drift check: plan only, never applies.
+# terraform plan -detailed-exitcode returns 0 = no changes, 1 = error, 2 = drift.
+# Exit code 2 fails the run so the drift is visible and someone reviews it.
+trigger: none
+pr: none
+
+schedules:
+  - cron: '0 6 * * 1-5'
+    displayName: Weekday drift check (06:00 UTC)
+    branches:
+      include: [main]
+    always: true
+
+parameters:
+  - name: environment
+    type: string
+    default: prod
+    values: [dev, prod]
+
+variables:
+  azureServiceConnection: azure-ai-platform-wif
+
+stages:
+  - stage: DriftCheck
+    displayName: Plan-only drift check (${{ parameters.environment }})
+    jobs:
+      - job: drift
+        steps:
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: '1.9.8'
+
+          - task: AzureCLI@2
+            displayName: terraform plan (detect drift)
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              workingDirectory: infra
+              inlineScript: |
+                set -uo pipefail
+                export ARM_USE_AZUREAD=true
+                terraform init -input=false -backend-config=backend.hcl \
+                  -backend-config="key=azure-ai-platform-${{ parameters.environment }}.tfstate"
+                terraform plan -input=false -lock-timeout=5m -detailed-exitcode \
+                  -var-file=environments/${{ parameters.environment }}.tfvars \
+                  -out=drift.tfplan
+                code=$?
+                terraform show -no-color drift.tfplan > drift-plan.txt
+                if [ "$code" -eq 2 ]; then
+                  echo "##vso[task.logissue type=warning]Drift detected in ${{ parameters.environment }}. Review drift-plan.txt."
+                  exit 1
+                fi
+                exit "$code"
+
+          - publish: infra/drift-plan.txt
+            artifact: drift-plan-${{ parameters.environment }}
+            condition: succeededOrFailed()

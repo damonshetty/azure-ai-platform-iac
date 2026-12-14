@@ -1,0 +1,32 @@
+# Reusable template: build the container image and push it to Azure Container Registry.
+# The service connection uses workload identity federation, so there is no registry password.
+parameters:
+  - name: dockerRegistryServiceConnection
+    type: string
+  - name: imageRepository
+    type: string
+    default: rag-api
+  - name: imageTag
+    type: string
+    default: $(Build.SourceVersion)
+
+steps:
+  - task: Docker@2
+    displayName: Build image
+    inputs:
+      command: build
+      repository: ${{ parameters.imageRepository }}
+      dockerfile: app/Dockerfile
+      buildContext: app
+      containerRegistry: ${{ parameters.dockerRegistryServiceConnection }}
+      tags: |
+        ${{ parameters.imageTag }}
+
+  - task: Docker@2
+    displayName: Push image
+    inputs:
+      command: push
+      repository: ${{ parameters.imageRepository }}
+      containerRegistry: ${{ parameters.dockerRegistryServiceConnection }}
+      tags: |
+        ${{ parameters.imageTag }}

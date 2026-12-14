@@ -1,0 +1,25 @@
+# Reusable template: build and test the RAG API.
+parameters:
+  - name: pythonVersion
+    type: string
+    default: '3.12'
+
+steps:
+  - task: UsePythonVersion@0
+    displayName: Use Python ${{ parameters.pythonVersion }}
+    inputs:
+      versionSpec: ${{ parameters.pythonVersion }}
+
+  - script: |
+      python -m pip install --upgrade pip
+      pip install -r app/requirements-dev.txt
+    displayName: Install dependencies
+
+  - script: python -m pytest -q app --junitxml=$(Common.TestResultsDirectory)/pytest.xml
+    displayName: Run unit tests
+
+  - task: PublishTestResults@2
+    displayName: Publish test results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFiles: '$(Common.TestResultsDirectory)/pytest.xml'

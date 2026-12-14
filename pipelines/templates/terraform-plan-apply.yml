@@ -1,0 +1,78 @@
+# Reusable template: Terraform plan, then apply behind a manual approval.
+# The apply runs as a deployment job targeting an Azure DevOps Environment. Approvals and checks are
+# configured on that Environment (for example "prod"), so a person must approve before anything changes.
+# The plan file is published as an artifact so the approver reviews exactly what will be applied.
+parameters:
+  - name: environment
+    type: string
+    values: [dev, prod]
+  - name: azureServiceConnection
+    type: string
+  - name: adoEnvironment
+    type: string
+  - name: workingDirectory
+    type: string
+    default: infra
+
+stages:
+  - stage: Plan_${{ parameters.environment }}
+    displayName: Terraform plan (${{ parameters.environment }})
+    jobs:
+      - job: plan
+        steps:
+          - template: terraform-validate.yml
+
+          - task: AzureCLI@2
+            displayName: terraform plan
+            inputs:
+              azureSubscription: ${{ parameters.azureServiceConnection }}
+              scriptType: bash
+              scriptLocation: inlineScript
+              workingDirectory: ${{ parameters.workingDirectory }}
+              inlineScript: |
+                set -euo pipefail
+                export ARM_USE_AZUREAD=true
+                terraform init -input=false -backend-config=backend.hcl \
+                  -backend-config="key=azure-ai-platform-${{ parameters.environment }}.tfstate"
+                terraform plan -input=false -lock-timeout=5m \
+                  -var-file=environments/${{ parameters.environment }}.tfvars \
+                  -out=${{ parameters.environment }}.tfplan
+                terraform show -no-color ${{ parameters.environment }}.tfplan > ${{ parameters.environment }}-plan.txt
+
+          - publish: ${{ parameters.workingDirectory }}/${{ parameters.environment }}.tfplan
+            artifact: tfplan-${{ parameters.environment }}
+          - publish: ${{ parameters.workingDirectory }}/${{ parameters.environment }}-plan.txt
+            artifact: tfplan-text-${{ parameters.environment }}
+
+  - stage: Apply_${{ parameters.environment }}
+    displayName: Terraform apply (${{ parameters.environment }}) - approval required
+    dependsOn: Plan_${{ parameters.environment }}
+    jobs:
+      - deployment: apply
+        displayName: Apply approved plan
+        environment: ${{ parameters.adoEnvironment }}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: tfplan-${{ parameters.environment }}
+
+                - task: TerraformInstaller@1
+                  inputs:
+                    terraformVersion: '1.9.8'
+
+                - task: AzureCLI@2
+                  displayName: terraform apply (saved plan)
+                  inputs:
+                    azureSubscription: ${{ parameters.azureServiceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    workingDirectory: ${{ parameters.workingDirectory }}
+                    inlineScript: |
+                      set -euo pipefail
+                      export ARM_USE_AZUREAD=true
+                      terraform init -input=false -backend-config=backend.hcl \
+                        -backend-config="key=azure-ai-platform-${{ parameters.environment }}.tfstate"
+                      terraform apply -input=false -lock-timeout=5m \
+                        $(Pipeline.Workspace)/tfplan-${{ parameters.environment }}/${{ parameters.environment }}.tfplan

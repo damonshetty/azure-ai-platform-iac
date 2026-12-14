@@ -1,0 +1,20 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*-plan.txt
+backend.hcl
+*.auto.tfvars
+crash.log
+
+# Python
+__pycache__/
+.pytest_cache/
+.venv/
+eval-results.json
+
+# Secrets - never commit
+*.env
+.env*
+secrets.*

@@ -1,0 +1,32 @@
+# Checkov configuration for the reference showcase.
+# Every skip is a deliberate choice, explained here and in docs/decisions.md.
+framework:
+  - terraform
+compact: true
+skip-check:
+  # Private endpoints exist, but in the root module (modules/private-endpoint), so the graph
+  # check cannot link them to the Key Vault and Storage resources inside their own modules.
+  - CKV2_AZURE_32
+  - CKV2_AZURE_33
+  # Customer-managed keys need a Key Vault key, rotation and extra cost. Microsoft-managed keys are
+  # acceptable for this reference design; CMK would be revisited for regulated data.
+  - CKV2_AZURE_1
+  - CKV2_AZURE_22
+  # Only the blob service is used; queue logging is not relevant. Blob read/write/delete logs are sent
+  # to Log Analytics by a diagnostic setting, which this graph check does not detect.
+  - CKV_AZURE_33
+  - CKV2_AZURE_21
+  # Dev deliberately uses LRS to keep cost down; prod.tfvars sets ZRS.
+  - CKV_AZURE_206
+  # Registry hardening options that need the Premium SKU or Defender for Containers. Prod uses
+  # Premium; image scanning in the pipeline is a listed next step.
+  - CKV_AZURE_163
+  - CKV_AZURE_164
+  - CKV_AZURE_165
+  - CKV_AZURE_166
+  - CKV_AZURE_167
+  - CKV_AZURE_233
+  - CKV_AZURE_237
+  # Outbound data loss prevention restrictions on the OpenAI account: not applicable while public
+  # network access is disabled and all traffic stays on private endpoints.
+  - CKV_AZURE_247

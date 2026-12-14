@@ -1,0 +1,8 @@
+{"id": "q1", "question": "What does a private endpoint do?", "expected_source": "private-endpoints", "must_contain": ["private IP"], "should_refuse": false}
+{"id": "q2", "question": "Why do we need a private DNS zone for Azure OpenAI?", "expected_source": "private-endpoints", "must_contain": ["privatelink.openai.azure.com"], "should_refuse": false}
+{"id": "q3", "question": "How does a managed identity avoid storing a password?", "expected_source": "managed-identity", "must_contain": ["without storing"], "should_refuse": false}
+{"id": "q4", "question": "Which roles does the RAG API identity get?", "expected_source": "managed-identity", "must_contain": ["managed identity"], "should_refuse": false}
+{"id": "q5", "question": "Does a budget stop spending?", "expected_source": "budgets", "must_contain": ["does not stop"], "should_refuse": false}
+{"id": "q6", "question": "What does an Azure budget do when spend passes a threshold?", "expected_source": "budgets", "must_contain": ["alert email"], "should_refuse": false}
+{"id": "q7", "question": "zebra xylophone quokka", "expected_source": null, "must_contain": ["could not find"], "should_refuse": true}
+{"id": "q8", "question": "Who won the 1998 world cup final?", "expected_source": null, "must_contain": ["could not find"], "should_refuse": true}

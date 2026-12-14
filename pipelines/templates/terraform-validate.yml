@@ -1,0 +1,41 @@
+# Reusable template: static checks that need no Azure credentials.
+parameters:
+  - name: terraformVersion
+    type: string
+    default: '1.9.8'
+  - name: workingDirectory
+    type: string
+    default: infra
+
+steps:
+  - task: TerraformInstaller@1
+    displayName: Install Terraform
+    inputs:
+      terraformVersion: ${{ parameters.terraformVersion }}
+
+  - script: terraform fmt -check -recursive
+    displayName: terraform fmt
+    workingDirectory: ${{ parameters.workingDirectory }}
+
+  - script: terraform init -backend=false -input=false
+    displayName: terraform init (no backend)
+    workingDirectory: ${{ parameters.workingDirectory }}
+
+  - script: terraform validate
+    displayName: terraform validate
+    workingDirectory: ${{ parameters.workingDirectory }}
+
+  - script: |
+      curl -sSL -o /tmp/tflint.zip https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_linux_amd64.zip
+      unzip -o -q /tmp/tflint.zip -d /tmp/tflint && sudo mv /tmp/tflint/tflint /usr/local/bin/
+      tflint --init && tflint --recursive
+    displayName: tflint
+    workingDirectory: ${{ parameters.workingDirectory }}
+
+  - script: pip install checkov && checkov -d . --config-file .checkov.yaml
+    displayName: checkov (IaC security scan)
+    workingDirectory: ${{ parameters.workingDirectory }}
+
+  - script: terraform test
+    displayName: terraform test (plan-only, mocked provider)
+    workingDirectory: ${{ parameters.workingDirectory }}

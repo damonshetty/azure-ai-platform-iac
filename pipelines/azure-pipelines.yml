@@ -1,0 +1,63 @@
+# Main CI/CD pipeline for the RAG API and its Azure infrastructure.
+# Reference showcase: this pipeline is written for Azure DevOps but has not been run there,
+# because no Azure DevOps project or Azure resources are set up for it. The GitHub Actions
+# workflow in .github/workflows/ci.yml runs the same static checks on every push.
+trigger:
+  branches:
+    include: [main]
+
+pr:
+  branches:
+    include: [main]
+
+parameters:
+  - name: deployEnvironment
+    displayName: Environment to deploy
+    type: string
+    default: dev
+    values: [dev, prod]
+
+variables:
+  # Service connections use workload identity federation (no client secrets).
+  azureServiceConnection: azure-ai-platform-wif
+  dockerRegistryServiceConnection: acr-ai-platform-wif
+
+stages:
+  - stage: Validate
+    displayName: Validate Terraform
+    jobs:
+      - job: validate
+        steps:
+          - template: templates/terraform-validate.yml
+
+  - stage: BuildTest
+    displayName: Build and test API
+    jobs:
+      - job: test
+        steps:
+          - template: templates/build-test.yml
+
+  - stage: EvalGate
+    displayName: AI eval gate
+    dependsOn: BuildTest
+    jobs:
+      - job: evaluate
+        steps:
+          - template: templates/ai-eval-gate.yml
+
+  - stage: Image
+    displayName: Build and push image
+    dependsOn: [BuildTest, EvalGate]
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: docker
+        steps:
+          - template: templates/docker-build-push.yml
+            parameters:
+              dockerRegistryServiceConnection: $(dockerRegistryServiceConnection)
+
+  - template: templates/terraform-plan-apply.yml
+    parameters:
+      environment: ${{ parameters.deployEnvironment }}
+      azureServiceConnection: $(azureServiceConnection)
+      adoEnvironment: ai-platform-${{ parameters.deployEnvironment }}
